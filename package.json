@@ -1,0 +1,34 @@
+{
+  "name": "magpie-live-compact",
+  "version": "1.0.0",
+  "description": "Codex Live Compact Layer 2 context projection for Magpie — large tool outputs archived to Shadow previews and model-guided summary folding.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "magpie-plugin",
+    "codex",
+    "live-compact",
+    "context-compaction",
+    "token-optimization"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/w1207433681/magpie-live-compact.git"
+  },
+  "bin": {
+    "magpie-live-compact": "./src/mcp-server.js"
+  },
+  "magpie": {
+    "name": "Magpie Live Compact",
+    "summary": {
+      "zh": "Codex 上下文压缩（Layer 2）：大工具输出自动替换为可回读预览，支持模型原位摘要折叠，兼容原生 Layer 1 钩子。",
+      "en": "Layer 2 context compaction for Codex: archives large tool outputs into recallable previews and folds history via model summaries, alongside Layer 1 hooks."
+    },
+    "hooks": "./hooks.js",
+    "options": {
+      "agents": ["codex"],
+      "guard": "auto",
+      "codexHome": ""
+    }
+  }
+}
