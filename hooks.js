@@ -32,6 +32,11 @@ function guardOf(ctx) {
   return value === 'on' || value === 'off' || value === 'auto' ? value : 'auto'
 }
 
+function maxStrikesOf(ctx) {
+  const value = Number(ctx?.options?.maxStrikes)
+  return Number.isSafeInteger(value) && value > 0 ? value : 6
+}
+
 function sessionIdOf(body, ctx) {
   const candidates = [
     body?.metadata?.thread_id,
@@ -145,6 +150,7 @@ export function onRequest(body, ctx) {
       instance,
       request: requestId,
       guard: guardOf(ctx),
+      maxStrikes: maxStrikesOf(ctx),
       model: typeof ctx?.model === 'string' ? ctx.model : typeof body.model === 'string' ? body.model : undefined,
       window,
     })

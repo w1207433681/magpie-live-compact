@@ -36,7 +36,10 @@ function groupWire(items,format,guard='auto') {
   const seen = new Set(), pending = new Set(), groups = []
   let chain = format, batch = []
   const active = items.findLastIndex(m=>m?.role==='user')
-  const lastProtectedIndex = guard==='auto' ? items.findLastIndex(signed) : -1
+  // Magpie multi-model routing: only the current turn's signed reasoning must stay
+  // intact. Older signed spans are safe to fold once their turn is done, so auto
+  // must not lock the whole history prefix (upstream 0.2.1 did, freezing folding).
+  const protectedTurn = guard==='auto' && items.slice(Math.max(active,0)).some(signed)
   for (const [i,m] of items.entries()) {
     if (!m || typeof m!=='object' || Array.isArray(m)) throw Error('Invalid wire item')
     if (m.type==='item_reference') throw Error('Use stateless input without server-managed references')
@@ -59,13 +62,14 @@ function groupWire(items,format,guard='auto') {
     chain = digest(chain+'\n'+JSON.stringify(batch))
     const kind = m.role==='user' ? 'user' : 'work'
     const first = i-batch.length+1
-    const locked = guard==='on' || first<=lastProtectedIndex || batch.some(instructions) ||
-      (first<=active && active<=i)
+    const locked = guard==='on' || batch.some(instructions) ||
+      (first<=active && active<=i) ||
+      (protectedTurn && i>=active)
     groups.push({id:'r'+chain.slice(0,20),kind,locked,active:i>=active,items:batch,tokens:size(batch)})
     batch = []
   }
   if (pending.size) throw Error('Missing tool result')
-  return {groups,protectedPrefix:guard==='on' || lastProtectedIndex>=0}
+  return {groups,protectedPrefix:guard==='on' || protectedTurn}
 }
 
 function summaryItem(text,target) {
@@ -143,7 +147,7 @@ function ingress(home,id,s,g,learn,protectedPrefix) {
 }
 
 const describe = ({id,kind,tokens,locked,active})=>({id,kind,tokens,locked,active,complete:!locked})
-export function project(home,id,format,items,{instance,request,guard='auto',model,window}) {
+export function project(home,id,format,items,{instance,request,guard='auto',model,window,maxStrikes=6}) {
   const {groups,protectedPrefix} = groupWire(items,format,guard)
   const raw = new Map(groups.map(g=>[g.id,g.items]))
   let result, obsolete
@@ -186,7 +190,7 @@ export function project(home,id,format,items,{instance,request,guard='auto',mode
         s.strikes = (s.strikes || 0)+1
         delete s.outstanding
       }
-      if (d.shouldNotify && !(s.strikes>=2)) {
+      if (d.shouldNotify && !(s.strikes>=maxStrikes)) {
         const notice = '<live_compact_notice>'+d.notice+' Use live_compact_context replace with changes [{start_id,end_id,text}]. Eligible groups: '+
           d.authorizedIds.slice(0,24).join(', ')+'</live_compact_notice>'
         outgoing.push({role:'user',content:notice})
