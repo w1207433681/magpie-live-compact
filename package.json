@@ -1,6 +1,6 @@
 {
   "name": "magpie-live-compact",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Codex Live Compact Layer 2 context projection for Magpie — large tool outputs archived to Shadow previews and model-guided summary folding.",
   "license": "MIT",
   "type": "module",

@@ -73,6 +73,8 @@ try {
     const child = spawn(process.execPath, [mcpPath, tempHome], { stdio: ['pipe', 'pipe', 'pipe'] })
     let buffer = ''
     const replies = []
+    let sentReplace = false
+    const watchdog = setTimeout(() => { child.kill(); reject(new Error('MCP stdio test timed out')) }, 15000)
     child.stdout.on('data', (chunk) => {
       buffer += chunk.toString()
       const lines = buffer.split('\n')
@@ -80,7 +82,26 @@ try {
       for (const line of lines) {
         if (line.trim()) replies.push(JSON.parse(line))
       }
-      if (replies.length >= 4) {
+      const mapReply = replies.find((r) => r.id === 3)
+      if (mapReply && !sentReplace) {
+        sentReplace = true
+        const mapText = JSON.parse(mapReply.result.content[0].text)
+        const nonLocked = (mapText.groups || []).filter((g) => !g.locked)
+        if (!nonLocked.length) {
+          clearTimeout(watchdog)
+          child.kill()
+          reject(new Error('no non-locked groups to replace in test'))
+          return
+        }
+        const startId = nonLocked[0].id
+        send(4, 'tools/call', {
+          name: 'live_compact_context',
+          arguments: { action: 'replace', changes: [{ start_id: startId, end_id: startId, text: 'Test summary: preserved constraint and evidence.' }] },
+          _meta: { threadId: sessionId },
+        })
+      }
+      if (replies.some((r) => r.id === 4)) {
+        clearTimeout(watchdog)
         child.kill()
         resolve(replies)
       }
@@ -90,21 +111,6 @@ try {
     send(1, 'initialize', {})
     send(2, 'tools/list', {})
     send(3, 'tools/call', { name: 'live_compact_context', arguments: { action: 'map' }, _meta: { threadId: sessionId } })
-    setTimeout(() => {
-      const mapText = JSON.parse(replies.find((r) => r.id === 3).result.content[0].text)
-      const nonLocked = (mapText.groups || []).filter((g) => !g.locked)
-      if (!nonLocked.length) {
-        child.kill()
-        reject(new Error('no non-locked groups to replace in test'))
-        return
-      }
-      const startId = nonLocked[0].id
-      send(4, 'tools/call', {
-        name: 'live_compact_context',
-        arguments: { action: 'replace', changes: [{ start_id: startId, end_id: startId, text: 'Test summary: preserved constraint and evidence.' }] },
-        _meta: { threadId: sessionId },
-      })
-    }, 200)
   })
   assert.equal(mcpResult[0].result.serverInfo.name, 'live_compact')
   const replaceReply = JSON.parse(mcpResult.find((r) => r.id === 4).result.content[0].text)
