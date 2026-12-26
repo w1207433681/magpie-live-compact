@@ -56,6 +56,28 @@ magpie plugin options magpie-live-compact '{"agents":["codex"],"guard":"off","ma
 
 **折叠（`replace` / `fold`）需要模型主动调用 `live_compact_context`**，是模型驱动的，不是插件自动生成摘要。插件每轮注入 `<live_compact_notice>` 提醒；模型连续忽略至 `strikes` 达到 `maxStrikes`（默认 6）后，本轮内暂停催促，下个用户轮次重置。模型不配合时，插件仍靠自动 shadow 预览省 token，但不会凭空产出摘要。
 
+## 与上游 codex-live-compact 的差异（维护者参考）
+
+本插件以 `codex-live-compact` v0.2.2 核心为基底，但在 `src/projection.js` 保留了**一处行为补丁**，与上游不同。更新核心后必须重打，否则会被上游覆盖。差异仅此一处（外加一个可调项）：
+
+| 位置 | 上游 v0.2.2 | 本插件 | 作用 |
+|---|---|---|---|
+| `groupWire()` 锁定范围 | `lastProtectedIndex = items.findLastIndex(signed)`；`locked = … first<=lastProtectedIndex …`——只要有签名推理，就锁住其后**整段历史前缀** | `protectedTurn = guard==='auto' && items.slice(active).some(signed)`；`locked = … (protectedTurn && i>=active)`——`auto` **只锁当前轮** | 恢复历史可折叠；上游写法在带签名路由上会冻结折叠 |
+| `groupWire()` 返回值 | `protectedPrefix: lastProtectedIndex>=0` | `protectedPrefix: protectedTurn` | 同上，避免把整条前缀误判为受保护 |
+| `project()` 选项 | 无 `maxStrikes`，硬编码 `s.strikes>=2` | `maxStrikes=6` 可配 | 折叠提醒的催促轮数可调 |
+
+> 这是**有意偏离上游**：上游的整段前缀锁是为 GPT 官方签名推理链完整性设计；本插件面向 Magpie 多模型路由（多为无签名），只需保护当前轮。若走 OpenAI 官方签名路由，请显式 `guard:"on"`（或直接用上游核心）。
+
+**更新核心后的标准流程**（幂等、安全）：
+
+```sh
+# 1. 用新的上游核心覆盖 src/、hooks.js 等（保留 scripts/ 与 package.json 的 magpie 段）
+# 2. 重打本地补丁：
+node scripts/reapply-core-patch.mjs     # 或 npm run core:patch
+#    -> 已是补丁态：提示 already applied，直接退出
+#    -> 上游该代码块有变、匹配不上：报错并「不写入」，需手动合并后重跑
+```
+
 ## 运行日志与诊断
 
 插件会把投影决策写入 `<codexHome>/live-compact/magpie-live-compact.log`（单文件超过 2MB 自动重置），每行一条 JSON：
